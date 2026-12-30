@@ -147,26 +147,49 @@ function a8csp_cws_is_social_host( $host ) {
 }
 
 /**
+ * Raw post content without anything past a Jetpack paywall and without gated shortcodes. With $for_everyone, the current user's access is ignored.
+ */
+function a8csp_cws_get_ungated_raw_content( $post, $for_everyone = false ) {
+	$content = (string) $post->post_content;
+
+	if ( ! empty( $post->ID ) && class_exists( 'Jetpack_Memberships' ) ) {
+		$post_id = (int) $post->ID;
+		if ( $for_everyone ) {
+			$gated = method_exists( 'Jetpack_Memberships', 'get_post_access_level' ) && 'everybody' !== Jetpack_Memberships::get_post_access_level( $post_id );
+		} else {
+			$gated = method_exists( 'Jetpack_Memberships', 'user_can_view_post' ) && ! Jetpack_Memberships::user_can_view_post( $post_id );
+		}
+
+		if ( $gated ) {
+			$paywall = strpos( $content, '<!-- wp:jetpack/paywall' );
+			// Without a paywall block, the whole post is for members only.
+			if ( false === $paywall ) {
+				return '';
+			}
+			$content = substr( $content, 0, $paywall );
+
+			// A synced pattern above the cut can hold an earlier paywall.
+			if ( method_exists( 'Jetpack_Memberships', 'content_has_block' ) && Jetpack_Memberships::content_has_block( 'jetpack/paywall', $content ) ) {
+				$content = substr( $content, 0, (int) strpos( $content, '<!-- wp:block ' ) );
+			}
+		}
+	}
+
+	if ( false !== strpos( $content, '[' ) ) {
+		$gated_shortcodes = (array) apply_filters( 'a8csp_cws_gated_shortcodes', array( 'mepr-show', 'mepr-active', 'restrict', 'members_only', 'pmpro_member', 'rcp_is_paid', 'swpm_protected', 'wcm_restrict', 'um_loggedin' ) );
+		if ( ! empty( $gated_shortcodes ) ) {
+			$content = preg_replace( '/' . get_shortcode_regex( $gated_shortcodes ) . '/', '', $content );
+		}
+	}
+
+	return null === $content ? '' : (string) $content;
+}
+
+/**
  * Raw post content without what the visitor can't see: anything past a Jetpack paywall, HTML comments and shortcodes.
  */
 function a8csp_cws_get_visible_raw_content( $post ) {
-	$content = (string) $post->post_content;
-
-	if ( ! empty( $post->ID ) && class_exists( 'Jetpack_Memberships' ) && method_exists( 'Jetpack_Memberships', 'user_can_view_post' ) && ! Jetpack_Memberships::user_can_view_post( (int) $post->ID ) ) {
-		$paywall = strpos( $content, '<!-- wp:jetpack/paywall' );
-		// Without a paywall block, the whole post is for members only.
-		if ( false === $paywall ) {
-			return '';
-		}
-		$content = substr( $content, 0, $paywall );
-	}
-
-	$content = preg_replace( '/<!--.*?-->/s', '', (string) $content );
-
-	$gated = (array) apply_filters( 'a8csp_cws_gated_shortcodes', array( 'mepr-show', 'mepr-active', 'restrict', 'members_only', 'pmpro_member', 'rcp_is_paid', 'swpm_protected', 'wcm_restrict', 'um_loggedin' ) );
-	if ( ! empty( $gated ) ) {
-		$content = preg_replace( '/' . get_shortcode_regex( $gated ) . '/', '', (string) $content );
-	}
+	$content = preg_replace( '/<!--.*?-->/s', '', a8csp_cws_get_ungated_raw_content( $post ) );
 
 	// Layout shortcodes wrap visible text, so keep their content and drop only the tags.
 	for ( $pass = 0; $pass < 3 && null !== $content; $pass++ ) {

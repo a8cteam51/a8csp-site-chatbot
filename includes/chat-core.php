@@ -130,8 +130,15 @@ function a8csp_cws_get_bot_response($history) {
 				$post_url = home_url(); // Fallback to home URL
 			}
 			
+			$visible_content = a8csp_cws_get_ungated_raw_content( $post );
+
+			// A members-only post has nothing this visitor can read.
+			if ( '' === trim( $visible_content ) ) {
+				continue;
+			}
+
 			// Security: Process content safely
-			$content = apply_filters('the_content', $post->post_content);
+			$content = apply_filters( 'the_content', $visible_content );
 			
 			// Security: Use WordPress wp_kses for safe HTML sanitization
 			$allowed_html = array(
