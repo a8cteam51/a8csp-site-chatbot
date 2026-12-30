@@ -131,7 +131,7 @@ function a8csp_cws_get_sync_state($post_id, $current_fp, &$reason = '') {
  * Hash of the fields a post's vector and link come from (not the rendered content, which can vary per request).
  */
 function a8csp_cws_post_content_hash( $post ) {
-	return md5( $post->post_title . "\n" . $post->post_name . "\n" . $post->post_content );
+	return md5( $post->post_title . "\n" . $post->post_name . "\n" . a8csp_cws_get_ungated_raw_content( $post, true ) );
 }
 
 function a8csp_cws_get_post_content_as_text($post) {
@@ -140,8 +140,11 @@ function a8csp_cws_get_post_content_as_text($post) {
 		return '';
 	}
 
-	// Get the post content
-	$content = $post->post_content;
+	// One vector serves every visitor, so it holds only what everybody can read.
+	$content = a8csp_cws_get_ungated_raw_content( $post, true );
+	if ( '' === trim( $content ) ) {
+		return '';
+	}
 	
 	// Security: Limit content length to prevent resource exhaustion
 	// TODO: Have a summary of the content instead of the full content.
@@ -150,8 +153,14 @@ function a8csp_cws_get_post_content_as_text($post) {
 		$content = substr( $content, 0, $max_content_length );
 	}
 	
-	// Apply WordPress content filters (shortcodes, etc.)
-	$content = apply_filters('the_content', $content);
+	// Rendered as a logged-out visitor, so blocks and shortcodes that check the user give what everybody sees.
+	$sync_user_id = get_current_user_id();
+	wp_set_current_user( 0 );
+	try {
+		$content = apply_filters( 'the_content', $content );
+	} finally {
+		wp_set_current_user( $sync_user_id );
+	}
 	
 	// Security: Use WordPress wp_kses for safe HTML sanitization
 	// Define allowed HTML tags for content processing (very restrictive for AI context)
@@ -351,7 +360,9 @@ function a8csp_cws_sync_posts( array $post_ids, array $args = array() ) {
 		}
 
 		if ( empty( $post_content ) ) {
-			$result['failed'][ $post_id ] = "Post '{$post->post_title}' has empty content";
+			$result['failed'][ $post_id ] = '' === trim( (string) $post->post_content )
+				? "Post '{$post->post_title}' has empty content"
+				: "Post '{$post->post_title}' has no content that every visitor can read, so it is not synced";
 			continue;
 		}
 

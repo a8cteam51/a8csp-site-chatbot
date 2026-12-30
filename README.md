@@ -109,6 +109,7 @@ Use **51 Chatbot > Content Library** to sync published site content to Pinecone.
 The Content Library:
 
 - Lists public post types, 20 posts per page. Password-protected posts are not listed or synced, and the chat never uses them as context.
+- Embeds only the content that every visitor can read. With Jetpack Newsletter access set to subscribers or paid subscribers, the sync embeds the text above the Paywall block. A post with no Paywall block fails with "has no content that every visitor can read". The sync also leaves out membership shortcodes such as `[mepr-show]` (the list is filterable with `a8csp_cws_gated_shortcodes`). The sync renders the content as a logged-out visitor, so the access of the user who runs the sync has no effect.
 - Filters posts by category or tag when viewing the `post` type.
 - Syncs selected posts in batches of up to 50, in the page request.
 - Syncs every post matching the current filters in the background (see [Background Sync](#background-sync)).
@@ -122,7 +123,7 @@ After a successful sync, the plugin writes these post meta keys:
 - `_pinecone_sync_fingerprint`
 - `_pinecone_content_hash`
 
-The fingerprint records the provider, embedding model, Pinecone URL, and namespace used for the sync. The content hash covers the post title, slug, and raw content, so editing any of them after a sync marks the post stale. Posts synced before the hash was added have none and are not marked stale until they are synced again. Changes made outside the post itself are not detected, such as editing a synced pattern or reusable block the post includes, or renaming a parent page's slug; resync affected posts manually. The admin table marks content as:
+The fingerprint records the provider, embedding model, Pinecone URL, and namespace used for the sync. The content hash covers the post title, slug, and the raw content that every visitor can read, so editing any of them after a sync marks the post stale. A change to the Jetpack Newsletter access of a post marks it stale too. Posts synced before the hash was added have none and are not marked stale until they are synced again. Changes made outside the post itself are not detected, such as editing a synced pattern or reusable block the post includes, or renaming a parent page's slug; resync affected posts manually. The admin table marks content as:
 
 - **In Pinecone** - current settings match the stored sync fingerprint.
 - **Stale - re-sync needed** - the post was synced with different provider, model, index, or namespace settings, or its title, slug, or content changed since the last sync.
@@ -291,7 +292,7 @@ For each visitor message, the plugin:
 1. Sanitizes and bounds the message and chat history.
 2. Creates an embedding of the latest message with the configured provider, and queries Pinecone for up to five matches.
 3. When the visitor has asked earlier questions, does the same for their last three messages together, and keeps each post's best score from both searches, up to five matches. A follow-up like "in January, for 2 people" matches weakly on its own and strongly with the earlier questions, while a new topic matches strongly on its own, so both find the right articles.
-4. Loads up to three matching published posts from WordPress, with up to 8 links to other websites from each. A post's links only use what is left of its third of the context, so they never push the next post out.
+4. Loads up to three matching published posts from WordPress, with up to 8 links to other websites from each. With Jetpack Newsletter access, a visitor without access to a post gets only the text above its Paywall block as context. The plugin skips the post when it has no Paywall block. A post's links only use what is left of its third of the context, so they never push the next post out.
 5. Builds a context-limited system message: a prompt of up to 5,000 characters and up to 6,000 characters of context, 10,000 characters in total.
 6. Sends the chat completion request to the configured provider.
 7. Turns flight markers into flight search links, then converts the Markdown response to safe HTML with Parsedown.
@@ -393,7 +394,7 @@ Gemini's Google Search grounding is deliberately not used. Its terms forbid modi
 | `a8csp_cws_hotel_search_url` | `$url`, `$args` | The Booking.com search URL for a hotel link that can't be shown. `$args` has `name` and `city` (`''` when the title has none). Return another `http` or `https` URL to use a different booking site, or `''` to show the link text only. |
 | `a8csp_cws_link_check_user_agent` | `$user_agent`, `$url` | The `User-Agent` header sent when verifying a link. Default `Mozilla/5.0 (compatible; A8CSP-Site-Chatbot/<version>; +<home URL>)`. |
 | `a8csp_cws_link_root_fallback` | `$allowed`, `$url` | Whether a recommended link that fails can fall back to its site's home page. Default `false` for social networks and shared platforms such as maps, review, booking, and hotel chain sites, `true` otherwise. |
-| `a8csp_cws_gated_shortcodes` | `$tags` | Shortcode tags whose content is hidden from some visitors, so links inside them are not given to the model. |
+| `a8csp_cws_gated_shortcodes` | `$tags` | Shortcode tags whose content is hidden from some visitors. The plugin does not embed their content, and does not give their content or links to the model. |
 | `a8csp_cws_answer_html` | `$html`, `$settings` | The answer HTML after the link checks, with the link settings from `a8csp_cws_get_link_settings()`. |
 
 ## Development Notes
@@ -421,6 +422,7 @@ GitHub releases trigger `.github/workflows/build-release.yml`. The workflow:
 
 - **Pinecone rejects syncs with HTTP 400** - verify that the Pinecone index dimensions match the selected embedding model.
 - **Content is marked stale** - resync after changing provider, embedding model, Pinecone URL, or namespace, or after editing the post.
+- **Paywalled posts are marked stale after the update to 1.6.1** - earlier versions embedded the full text of posts with Jetpack Newsletter access. Resync these posts to replace their vectors. The vector of a post with no Paywall block stays in Pinecone, but the chat does not use the post as context for visitors without access.
 - **The chat cannot answer a topic** - confirm the relevant published content is synced and not stale.
 - **Provider requests fail with HTTP 429 or 503** - the plugin retries those responses, and background sync waits and retries on its own. On tight provider limits, lower the `a8csp_cws_sync_batch_size` filter, add an `a8csp_cws_sync_batch_delay`, or use `--batch-size` with WP-CLI.
 - **A sync keeps hitting the rate limit on the same batch** - one embedding request probably needs more tokens than the key's per-minute limit allows, which is common on free tiers. Lower `max_chars` with the `a8csp_cws_embedding_batch_limits` filter, or lower `a8csp_cws_sync_batch_size`.
