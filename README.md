@@ -109,7 +109,7 @@ Use **51 Chatbot > Content Library** to sync published site content to Pinecone.
 The Content Library:
 
 - Lists public post types, 20 posts per page. Password-protected posts are not listed or synced, and the chat never uses them as context.
-- Embeds only the content that every visitor can read. With Jetpack Newsletter access set to subscribers or paid subscribers, the sync embeds the text above the Paywall block. A post with no Paywall block fails with "has no content that every visitor can read". The sync also leaves out membership shortcodes such as `[mepr-show]` (the list is filterable with `a8csp_cws_gated_shortcodes`). The access of the user who runs the sync has no effect.
+- Embeds only the content that every visitor can read. With Jetpack Newsletter access set to subscribers or paid subscribers, the sync embeds the text above the Paywall block. A post with no Paywall block fails with "has no content that every visitor can read". The sync also leaves out membership shortcodes such as `[mepr-show]` (the list is filterable with `a8csp_cws_gated_shortcodes`). The sync renders the content as a logged-out visitor, so the access of the user who runs the sync has no effect.
 - Filters posts by category or tag when viewing the `post` type.
 - Syncs selected posts in batches of up to 50, in the page request.
 - Syncs every post matching the current filters in the background (see [Background Sync](#background-sync)).

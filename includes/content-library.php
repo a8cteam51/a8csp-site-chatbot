@@ -153,8 +153,14 @@ function a8csp_cws_get_post_content_as_text($post) {
 		$content = substr( $content, 0, $max_content_length );
 	}
 	
-	// Apply WordPress content filters (shortcodes, etc.)
-	$content = apply_filters('the_content', $content);
+	// Rendered as a logged-out visitor, so blocks and shortcodes that check the user give what everybody sees.
+	$sync_user_id = get_current_user_id();
+	wp_set_current_user( 0 );
+	try {
+		$content = apply_filters( 'the_content', $content );
+	} finally {
+		wp_set_current_user( $sync_user_id );
+	}
 	
 	// Security: Use WordPress wp_kses for safe HTML sanitization
 	// Define allowed HTML tags for content processing (very restrictive for AI context)
